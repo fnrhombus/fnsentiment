@@ -6,5 +6,8 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
+  target: "node20",
   splitting: false,
+  treeshake: true,
+  minify: false,
 });
