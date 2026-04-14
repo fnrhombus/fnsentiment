@@ -1,114 +1,100 @@
 # fnsentiment
 
+**Know how your text feels. No neural network required.**
+
 [![npm version](https://img.shields.io/npm/v/fnsentiment)](https://www.npmjs.com/package/fnsentiment)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://img.shields.io/badge/TypeScript-first-blue)](https://www.typescriptlang.org/)
+[![bundle size](https://img.shields.io/bundlephobia/minzip/fnsentiment)](https://bundlephobia.com/package/fnsentiment)
+[![license](https://img.shields.io/npm/l/fnsentiment)](./LICENSE)
 
-TypeScript-first sentiment analysis with AFINN-165 lexicon and emoji support.
+```ts
+import { analyze } from "fnsentiment";
 
-## Why this exists
+analyze("This product is absolutely wonderful");
+// => { score: 4, comparative: 0.8, positive: [{ word: "wonderful", score: 4 }], ... }
 
-The popular [`sentiment`](https://www.npmjs.com/package/sentiment) package (122K weekly downloads) is abandoned — no updates since 2020, no TypeScript types, no ESM support, and no emoji recognition. `fnsentiment` is a modern drop-in alternative built from the ground up:
+analyze("Love this! 😍👍");
+// => emojis contribute: 😍 (+3), 👍 (+2)
 
-- **TypeScript-first** with full type declarations
-- **ESM + CJS** dual publish
-- **Zero runtime dependencies** (AFINN-165 lexicon bundled)
-- **Emoji sentiment** recognition (100+ emojis scored)
-- **Negation handling** ("not good" scores negative)
-- **Multi-word phrase matching** from AFINN-165
-- **Custom lexicon extensions** via the `extras` option
+analyze("not good");
+// => negation detected — "good" becomes negative
+```
+
+AFINN-165 lexicon + emoji + negation. Zero dependencies. TypeScript-first. ESM + CJS.
+
+---
+
+## The problem
+
+[`sentiment`](https://www.npmjs.com/package/sentiment) has 122K weekly downloads and hasn't been touched since 2020. No TypeScript, no ESM, no emoji support. If someone tweets "this is great 🎉👍" your analyzer shrugs at the best part.
+
+**fnsentiment** handles the whole sentence — words, phrases, emoji, and negation — out of the box.
+
+## What it catches
+
+```ts
+// Positive text
+analyze("This product is absolutely wonderful");
+// score: 4, comparative: 0.8
+
+// Negative text
+analyze("Terrible experience, totally disappointing");
+// score: -6, comparative: -1.2
+
+// Emoji boost the score
+analyze("Great job! 🎉👍");
+// 🎉 and 👍 each add to the total
+
+// Negation flips the sign
+analyze("not good");         // negative
+analyze("hardly impressive"); // negative
+
+// Multi-word phrases from AFINN-165
+analyze("I can't stand this"); // "can't stand" matched as a phrase
+
+// Custom vocabulary
+analyze("The API is blazingly fast", {
+  extras: { blazingly: 3, fast: 2 },
+});
+```
+
+Full API details on the [wiki](https://github.com/fnrhombus/fnsentiment/wiki).
+
+## How it works
+
+1. Tokenize text into words and extract emoji
+2. Match multi-word phrases first (e.g., "can't stand"), then individual words
+3. Apply negation — "not", "never", "hardly", "barely" flip the next scored word
+4. Look up emoji in a curated 100+ emoji sentiment table
+5. Sum the scores, divide by token count for `comparative`
+
+Under the hood it's the [AFINN-165](https://github.com/fnielsen/afinn) word list — 3,382 English words rated -5 to +5 by Finn Årup Nielsen. Not as fancy as a transformer model, but deterministic, fast, and runs anywhere without a GPU.
+
+## Comparison
+
+| | fnsentiment | sentiment | natural | wink-sentiment |
+|---|---|---|---|---|
+| TypeScript | native | no | no | no |
+| ESM + CJS | yes | no | no | no |
+| Emoji | **yes** | no | no | no |
+| Negation | yes | yes | no | yes |
+| Multi-word phrases | yes | yes | no | yes |
+| Zero deps | yes | yes | no | yes |
+| Maintained | yes | abandoned | stale | stale |
 
 ## Install
 
 ```bash
 npm install fnsentiment
-# or
 pnpm add fnsentiment
-# or
-yarn add fnsentiment
 ```
 
-## Quick start
+Requires Node 20+. Works in all modern browsers.
 
-```typescript
-import { analyze } from "fnsentiment";
+## Support
 
-// Positive
-analyze("This product is absolutely wonderful");
-// { score: 4, comparative: 0.8, positive: [{ word: "wonderful", score: 4 }], ... }
-
-// Negative
-analyze("Terrible experience, totally disappointing");
-// { score: -6, comparative: -1.2, negative: [...], ... }
-
-// Emoji support
-analyze("Love this! 😍👍");
-// Emojis add to the score — 😍 (+3), 👍 (+2)
-
-// Custom lexicon
-analyze("The florbinator is mass", {
-  extras: { florbinator: 5, mass: 3 },
-});
-// Custom words are recognized and scored
-
-// Negation
-analyze("not good");
-// "not" inverts the score of "good" → negative result
-```
-
-## API
-
-### `analyze(text: string, options?: AnalyzeOptions): SentimentResult`
-
-Analyzes the sentiment of the given text.
-
-#### `AnalyzeOptions`
-
-| Property   | Type                     | Default | Description                                      |
-| ---------- | ------------------------ | ------- | ------------------------------------------------ |
-| `extras`   | `Record<string, number>` | —       | Additional words with scores (-5 to +5). Overrides default lexicon entries. |
-| `language` | `string`                 | `"en"`  | Language code (v1 only supports English).        |
-
-#### `SentimentResult`
-
-| Property      | Type           | Description                                         |
-| ------------- | -------------- | --------------------------------------------------- |
-| `score`       | `number`       | Sum of all matched word/emoji scores.               |
-| `comparative` | `number`       | Normalized score: `score / total tokens`.           |
-| `positive`    | `TokenMatch[]` | Words/emojis that scored positive.                  |
-| `negative`    | `TokenMatch[]` | Words/emojis that scored negative.                  |
-| `tokens`      | `string[]`     | All text tokens extracted from input (no emojis).   |
-
-#### `TokenMatch`
-
-| Property | Type     | Description              |
-| -------- | -------- | ------------------------ |
-| `word`   | `string` | The matched word/emoji.  |
-| `score`  | `number` | Its sentiment score.     |
-
-## How scoring works
-
-fnsentiment uses the [AFINN-165](https://github.com/fnielsen/afinn) word list — 3,382 English words and phrases rated from -5 (most negative) to +5 (most positive), created by Finn Arup Nielsen.
-
-The algorithm:
-1. Tokenizes input into words (lowercased) and extracts emoji characters
-2. Matches multi-word phrases first (e.g., "can't stand"), then individual words
-3. Applies negation: words preceded by "not", "never", "hardly", etc. have their score inverted
-4. Sums all scores to produce the final `score`; divides by token count for `comparative`
-
-## Comparison
-
-| Feature             | fnsentiment | sentiment | natural | wink-sentiment |
-| ------------------- | :---------: | :-------: | :-----: | :------------: |
-| TypeScript types     | ✅ built-in | ❌        | ❌      | ❌             |
-| ESM support          | ✅          | ❌        | ❌      | ❌             |
-| Emoji sentiment      | ✅          | ❌        | ❌      | ❌             |
-| Negation handling    | ✅          | ✅        | ❌      | ✅             |
-| Multi-word phrases   | ✅          | ✅        | ❌      | ✅             |
-| Zero dependencies    | ✅          | ✅        | ❌      | ✅             |
-| Actively maintained  | ✅          | ❌        | ⚠️      | ⚠️             |
-| AFINN-165 lexicon    | ✅          | ✅        | ❌      | ✅             |
+- **[GitHub Sponsors](https://github.com/sponsors/fnrhombus)**
+- **[Buy Me a Coffee](https://buymeacoffee.com/fnrhombus)**
 
 ## License
 
-MIT
+MIT © [fnrhombus](https://github.com/fnrhombus)
